@@ -14,6 +14,7 @@ const { parseDeeplink, matchingAccounts, findDeeplinkInArgv, accountKind, DEEPLI
 const { totalUnread, dockBadgeLabel } = require('./unread-badge');
 const { acceleratorForIndex, holdModifierKey, shortcutHintState, menuLabel } = require('./account-shortcuts');
 const { selectReleases, flattenSlides, normalizeDocument } = require('./release-notes');
+const { notificationsEnabled, configureAccountNotificationPermissions } = require('./account-notifications');
 
 // Página pública do projeto (GitHub Pages, publicada a partir de docs/).
 const SITE_URL = "https://maiconfontana.github.io/multichat/";
@@ -215,6 +216,8 @@ class MultiChatApp {
 
 	init() {
 		this._initElectronApp();
+		for (const account of this.accounts)
+			this.configureNotificationPermissions(account.id);
 
 		let langs = [];
 		for (const arg of process.argv) {
@@ -365,7 +368,7 @@ class MultiChatApp {
 			if (!inst) return;
 
 			// Per-account notification setting
-			const notifEnabled = inst.notifications === undefined ? true : inst.notifications.enabled;
+			const notifEnabled = notificationsEnabled(inst.notifications);
 			if (!notifEnabled) return;
 
 			const acctName = inst.name;
@@ -432,11 +435,12 @@ class MultiChatApp {
 				name: data.name,
 				type: data.type || "whatsapp",
 				url: data.url || svc.url,
-				notifications: { enabled: data.notifications !== false },
+				notifications: { enabled: notificationsEnabled(data.notifications) },
 				suspend: normalizeAccountSuspend(data.suspend)
 			};
 			this.applyAvatarPayload(account, data.avatar);
 			this.accounts.push(account);
+			this.configureNotificationPermissions(account.id);
 			this.store.set("accounts", this.accounts);
 			// A view é criada por setCurrentView (lazy), não aqui.
 			this.sidebarView.webContents.send(Constants.event.reloadAccounts);
@@ -1194,6 +1198,11 @@ class MultiChatApp {
 		this.idleVisible = false;
 		if (this.idleView && !this.idleView.webContents.isDestroyed())
 			this.idleView.setVisible(false);
+	}
+
+	configureNotificationPermissions(id) {
+		configureAccountNotificationPermissions(session.fromPartition(`persist:${id}`),
+			() => this.accounts.find(account => account.id === id));
 	}
 
 	createAccountView(account) {
